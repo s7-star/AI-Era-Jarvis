@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>AI Era Jarvis</title>
+  <style>
+    :root{
+      --bg:#0a0f1c; --panel:#0f1724; --accent:#10b981; --blue:#2563eb; --muted:#94a3b8;
+    }
+    html,body{height:100%; margin:0; font-family:Arial, Helvetica, sans-serif; background:var(--bg); color:#fff;}
+    .app{display:flex; flex-direction:column; height:100vh; opacity:0; transition:opacity 1s ease;}
+    header{background:#111827; padding:14px 16px; text-align:center; font-weight:700; font-size:18px;}
+    #intro{padding:12px; text-align:center; color:var(--muted); font-size:14px;}
+    #chat{flex:1; overflow:auto; padding:12px; display:flex; flex-direction:column; gap:8px;}
+    .bubble{max-width:80%; padding:10px 12px; border-radius:12px; white-space:pre-wrap; word-break:break-word;}
+    .user{align-self:flex-end; background:var(--blue); color:#fff;}
+    .bot{align-self:flex-start; background:#374151; color:#e5e7eb;}
+    #controls{display:flex; gap:8px; padding:10px; background:var(--panel);}
+    #msg{flex:1; padding:10px; border-radius:10px; border:1px solid #333; background:#111827; color:#fff;}
+    button{padding:10px 12px; border-radius:10px; border:none; cursor:pointer; font-weight:600;}
+    .btn-send{background:var(--accent); color:#001;}
+    .btn-mic{background:#2563eb; color:#fff;}
+    select{padding:10px; border-radius:10px; background:#111827; color:#fff; border:1px solid #333;}
+
+    /* 🔥 Intro Animation */
+    #splash {
+      position:fixed;
+      top:0;left:0;right:0;bottom:0;
+      background:radial-gradient(circle at center,#111827,#000);
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      z-index:1000;
+      animation: fadeOut 2s ease forwards;
+      animation-delay:2.5s;
+    }
+    #splash h1 {
+      font-size:2.5em;
+      color:#10b981;
+      text-shadow:0 0 10px #10b981,0 0 20px #10b981;
+      animation: glow 2s infinite alternate;
+      letter-spacing:2px;
+    }
+    @keyframes glow {
+      from { text-shadow:0 0 5px #10b981,0 0 10px #10b981;}
+      to   { text-shadow:0 0 20px #10b981,0 0 40px #10b981;}
+    }
+    @keyframes fadeOut {
+      to {opacity:0; visibility:hidden;}
+    }
+  </style>
+</head>
+<body>
+  <div id="splash">
+    <h1>AI Era Jarvis</h1>
+  </div>
+
+  <div class="app" id="app">
+    <header>🤖 AI Era Jarvis</header>
+    <div id="intro">Type or use 🎤 — Jarvis will reply in text + voice.</div>
+    <div id="chat"></div>
+    <div id="controls">
+      <input id="msg" type="text" placeholder="Type your message..." />
+      <button class="btn-mic" id="micBtn">🎤</button>
+      <button class="btn-send" id="sendBtn">Send</button>
+      <select id="langSelect">
+        <option value="en-US">English</option>
+        <option value="hi-IN">हिंदी</option>
+        <option value="ur-PK">اردو</option>
+        <option value="bn-BD">বাংলা (Bengali)</option>
+        <option value="ta-IN">தமிழ் (Tamil)</option>
+        <option value="te-IN">తెలుగు (Telugu)</option>
+        <option value="mr-IN">मराठी</option>
+        <option value="gu-IN">ગુજરાતી</option>
+        <option value="kn-IN">ಕನ್ನಡ</option>
+        <option value="ml-IN">മലയാളം</option>
+        <option value="pa-IN">ਪੰਜਾਬੀ</option>
+        <option value="fr-FR">Français</option>
+        <option value="es-ES">Español</option>
+        <option value="de-DE">Deutsch</option>
+        <option value="ar-SA">العربية</option>
+        <option value="zh-CN">中文 (Mandarin)</option>
+        <option value="ja-JP">日本語 (Japanese)</option>
+        <option value="ko-KR">한국어 (Korean)</option>
+        <option value="ru-RU">Русский</option>
+      </select>
+    </div>
+  </div>
+
+<script>
+  // आपकी नई API Key यहाँ सुरक्षित है
+  const API_KEY = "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";
+
+  const chat = document.getElementById('chat');
+  const msgInput = document.getElementById('msg');
+  const sendBtn = document.getElementById('sendBtn');
+  const micBtn = document.getElementById('micBtn');
+  const langSelect = document.getElementById('langSelect');
+  const app = document.getElementById('app');
+
+  let messages = [
+    { role: "system", content: "You are Jarvis, a helpful AI assistant. Reply clearly, briefly, and remember previous questions." }
+  ];
+
+  function addBubble(text, who='bot') {
+    const div = document.createElement('div');
+    div.className = 'bubble ' + (who==='user' ? 'user' : 'bot');
+    div.textContent = text;
+    chat.appendChild(div);
+    chat.scrollTop = chat.scrollHeight;
+  }
+
+  function speak(text, lang) {
+    if (!('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = lang || "en-US";
+    u.rate = 1;
+    u.pitch = 1.05;
+    const voices = window.speechSynthesis.getVoices();
+    if (voices.length) {
+      u.voice = voices.find(v => v.lang === lang && v.name.includes("Natural")) 
+             || voices.find(v => v.lang === lang) 
+             || voices.find(v => v.lang.startsWith("en")) 
+             || voices[0];
+    }
+    window.speechSynthesis.speak(u);
+  }
+
+  async function sendMessage() {
+    const text = msgInput.value.trim();
+    if (!text) return;
+    addBubble(text, 'user');
+    msgInput.value = '';
+
+    messages.push({ role: "user", content: text });
+    addBubble("⏳ Thinking...", 'bot');
+
+    try {
+      const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${API_KEY}`,
+          "HTTP-Referer": window.location.href || "https://render.com", 
+          "X-Title": "AI Era Jarvis"
+        },
+        body: JSON.stringify({
+          // यहाँ बिल्कुल 100% फ्री मॉडल सेट कर दिया गया है
+          model: "meta-llama/llama-3.3-70b-instruct:free",
+          messages: messages
+        })
+      });
+
+      chat.lastChild.remove();
+
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => ({}));
+        const errTitle = errorData.error?.message || res.status;
+        addBubble("⚠️ Error: " + errTitle, 'bot');
+        speak("Error in server response.", langSelect.value);
+        return;
+      }
+
+      const data = await res.json();
+      const reply = data.choices?.[0]?.message?.content || "⚠️ No reply.";
+
+      addBubble(reply, 'bot');
+      speak(reply, langSelect.value);
+
+      messages.push({ role: "assistant", content: reply });
+
+    } catch (e) {
+      chat.lastChild.remove();
+      addBubble("❌ Connection error: " + e.message, 'bot');
+      speak("Connection error, please try again.", langSelect.value);
+    }
+  }
+
+  function startVoice() {
+    const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Rec) {
+      addBubble("❌ Voice input not supported in this browser", 'bot');
+      speak("Voice input not supported.", langSelect.value);
+      return;
+    }
+    const recognition = new Rec();
+    recognition.lang = langSelect.value;
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+
+    micBtn.style.backgroundColor = 'red'; 
+    micBtn.textContent = '🔴 Listening...';
+
+    recognition.start();
+
+    recognition.onresult = function(e) {
+      const transcript = e.results[0][0].transcript;
+      msgInput.value = transcript;
+      sendMessage();
+    }
+
+    recognition.onerror = (event) => {
+      addBubble("❌ Voice error: " + event.error, 'bot');
+      speak("Voice input error.", langSelect.value);
+      micBtn.style.backgroundColor = '#2563eb';
+      micBtn.textContent = '🎤';
+    }
+
+    recognition.onend = () => {
+      micBtn.style.backgroundColor = '#2563eb';
+      micBtn.textContent = '🎤';
+    }
+  }
+
+  sendBtn.addEventListener('click', sendMessage);
+  micBtn.addEventListener('click', startVoice);
+  msgInput.addEventListener('keydown', e => { if (e.key==="Enter") sendMessage(); });
+
+  window.addEventListener("load", () => {
+    setTimeout(()=> app.style.opacity = 1, 2500);
+    setTimeout(()=> {
+      addBubble("Hello! I'm Jarvis. Ask me anything...", 'bot');
+      speak("Hello! I'm Jarvis. Ask me anything...", "en-US");
+    }, 3000);
+  });
+</script>
+</body>
+</html>
